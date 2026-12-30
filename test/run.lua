@@ -1,0 +1,161 @@
+-- Run from KOReader/ with: luajit test/run.lua
+-- The simulated server answers with Lua tables, so no JSON library is needed.
+package.path = "kofreshrss.koplugin/?.lua;" .. package.path
+package.preload["rapidjson"] = function() return {decode=function(value) return value end} end
+local entities = {amp="&", lt="<", gt=">", quot='"', nbsp=" "}
+package.preload["util"] = function()
+    return {
+        htmlEntitiesToUtf8=function(s) return (s:gsub("&(%a+);", entities)) end,
+    }
+end
+package.preload["kfr_http"] = function()
+    return {valid=function(s) return s:match("^https://") ~= nil end}
+end
+package.preload["socket.url"] = function() return {absolute=function(base, s) return s:match("^%a+://") and s or base .. s end} end
+local archive
+package.preload["ffi/archiver"] = function()
+    return {Writer={new=function()
+        archive = {}
+        return {open=function(_, path) archive.path = path; return assert(io.open(path, "wb")):close() end,
+            close=function() end, setZipCompression=function() return true end,
+            addFileFromMemory=function(_, name, bytes) archive[name] = bytes; return true end}
+    end}}
+end
+
+local sync, book = require("kfr_sync"), require("kfr_book")
+local function equal(actual, expected, what)
+    if actual ~= expected then
+        error(("%s: expected %s, got %s"):format(what, tostring(expected), tostring(actual)), 2)
+    end
+end
+
+-- Server with a read recent story (1), an unread one (2) and a starred one whose id needs 64 bits.
+local big = "18446744073709551615"
+local server = {read={["1"]=true}, starred={[big]=true}, recent={"2", "1"}, edits={}}
+local function request(address, token, form)
+    if address:find("/accounts/ClientLogin", 1, true) then
+        equal(form, "Email=x&Passwd=a%26b", "login form")
+        return "SID=1\nAuth=x/abc\n"
+    end
+    equal(token, "x/abc", "token")
+    if address:find("subscription/list", 1, true) then
+        return {subscriptions={{id="feed/1", title="Diari", categories={{label="Món"}}}}}
+    elseif address:match("/token$") then return "csrf\n"
+    elseif address:match("/edit%-tag$") then
+        if server.offline then error("offline", 0) end
+        server.edits[#server.edits+1] = form
+        local add, key = form:match("&([ar])=user%%2F%-%%2Fstate%%2Fcom%.google%%2F(%a+)")
+        for id in form:gmatch("&i=(%d+)") do server[key][id] = add == "a" or nil end
+        return "OK"
+    elseif address:find("stream/items/ids", 1, true) then
+        local refs = {}
+        if address:find("starred", 1, true) then
+            for id in pairs(server.starred) do refs[#refs+1] = {id=id} end
+        else
+            for _, id in ipairs(server.recent) do
+                if not address:find("&xt=", 1, true) or not server.read[id] then refs[#refs+1] = {id=id} end
+            end
+        end
+        return {itemRefs=refs}
+    end
+    local items = {}
+    for id in form:gmatch("i=(%d+)") do
+        local hex = id == big and "ffffffffffffffff" or ("%016x"):format(tonumber(id))
+        items[#items+1] = {id="tag:google.com,2005:reader/item/" .. hex, title="T" .. id, published=100,
+            origin={streamId="feed/1"}, summary={content="<p>Text</p>"}, alternate={{href="https://e.org/"}}}
+    end
+    return {items=items}
+end
+
+local db = {endpoint="https://e.org/api/greader.php", items={}, feeds={}}
+local forgotten = {}
+local function run()
+    return sync.sync(db, request, "x/abc", function() end, function() return "Text" end, nil,
+        function(id) forgotten[id] = true end)
+end
+equal(sync.login(request, db.endpoint, "x", "a&b"), "x/abc", "login")
+equal(run(), 3, "first sync")
+equal(db.folders["feed/1"], "Món", "folder")
+equal(db.items["2"].excerpt, "Text", "excerpt")
+equal(db.items["1"].read, true, "read on server")
+equal(db.items["2"].read, false, "unread on server")
+equal(db.items[big].starred, true, "64-bit id")
+
+server.offline = true
+sync.set(db, "2", "read", true)
+equal(pcall(run), false, "offline sync")
+equal(db.items["2"].pending_read, true, "queued change")
+server.offline = nil
+equal(run(), 0, "second sync")
+equal(server.read["2"], true, "uploaded change")
+equal(db.items["2"].pending_read, nil, "acknowledged change")
+server.read["2"] = nil
+run()
+equal(db.items["2"].read, false, "change made elsewhere")
+server.recent = {"2"}
+run()
+equal(db.items["1"], nil, "old read story")
+equal(forgotten["1"] and not forgotten["2"], true, "forgotten files")
+
+local plain = require("kfr_text").plain
+equal(plain("<p>Espa&ntilde;a &eacute;s</p><p>m&aacute;s <b>gran</b>&hellip; &Agrave;&yuml;&iexcl;</p>"), "España és más gran… Àÿ¡", "entities")
+equal(plain("A &amp;eacute; B<br/>C<style>x</style>"), "A &eacute; B C", "escaped entity")
+
+local path = os.tmpname()
+local row = {id="1", title="A &amp; B", link="https://e.org/"}
+local images = book.create(path, row, "Diari", [[<h2>Títol</h2><p>Un <b>mot <i>clau</b> &lt;x&gt;</i></p>
+<script>alert(1)</script><ul><li>Punt</li></ul><blockquote><p>Cita</p></blockquote><p>Fi<br>nal</p><img src="/a.png">]],
+    function(address) equal(address, "https://e.org//a.png", "image"); return "\137PNG\r\n\26\n" end)
+os.remove(path)
+os.remove(path .. ".tmp")
+equal(images, 1, "images")
+equal(book.photo([[<img width="1" src="/p.gif"><img src="http://x/"><IMG data-src='/b.jpg' src="/a">]], "https://e.org/"),
+    "https://e.org//b.jpg", "list photograph")
+equal(book.photo("<p>Text</p>", "https://e.org/"), nil, "no photograph")
+local text = archive["article.xhtml"]
+for _, expected in ipairs({"<h3>Títol</h3>", "<p>Un <b>mot </b><b><i>clau</i></b><i> &lt;x&gt;</i></p>", "<p>• Punt</p>",
+    "<blockquote><p>Cita</p></blockquote>", "<p>Fi</p>", "<p>nal</p>", 'class="figure"><img src="image1.png"', 'href="kofreshrss:back"'}) do
+    if not text:find(expected, 1, true) then error("Missing " .. expected .. " in\n" .. text) end
+end
+equal(text:find("alert", 1, true), nil, "scripts")
+
+local function sized(width, height)
+    local function word(n) return string.char(0, 0, math.floor(n / 256), n % 256) end
+    book.create(path, row, "Diari", '<img src="/a.png">', function()
+        return "\137PNG\r\n\26\n" .. word(13) .. "IHDR" .. word(width) .. word(height)
+    end)
+    os.remove(path)
+    os.remove(path .. ".tmp")
+    return archive["article.xhtml"]:match('width: (%d+)%%')
+end
+equal(sized(1000, 562), "100", "wide photograph")
+equal(sized(1000, 1000), "70", "square photograph")
+equal(sized(600, 1200), "40", "tall photograph")
+equal(sized(200, 100), nil, "small image")
+
+-- Every text in the code has a translation with the same placeholders, and none is left over.
+local tr = require("kfr_i18n")
+local used = {}
+for _, name in ipairs({"main", "kfr_list", "kfr_book", "kfr_sync", "kfr_http"}) do
+    local file = assert(io.open("kofreshrss.koplugin/" .. name .. ".lua"))
+    for key in file:read("*a"):gmatch('tr%("(.-)"[,)]') do
+        used[key] = true
+        if not tr.texts[key] then error("No translation: " .. key) end
+    end
+    file:close()
+end
+local function placeholders(s) return (s:gsub("[^%%]*(%%?%a?)[^%%]*", "%1")) end
+for key, translations in pairs(tr.texts) do
+    equal(used[key], true, "unused text " .. key)
+    equal(#translations, 2, "languages of " .. key)
+    for _, text in ipairs(translations) do equal(placeholders(text), placeholders(key), "placeholders of " .. key) end
+end
+local system = "es_ES"
+G_reader_settings = {readSetting=function() return system end}
+equal(tr("Sync"), "Sincronizar", "language of KOReader")
+system = "fr"
+equal(tr("Sync"), "Sync", "other languages")
+tr.choice = "ca"
+equal(tr("Next: %s", "100%"), "Següent: 100%", "chosen language")
+equal(dofile("kofreshrss.koplugin/_meta.lua").version:match("^%d+%.%d+%.%d+$") ~= nil, true, "version")
+print("OK")
