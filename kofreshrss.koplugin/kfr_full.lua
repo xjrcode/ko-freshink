@@ -24,7 +24,7 @@ local walls = set("article aside blockquote body div figure footer form header m
 local lists, tables = set("ul ol"), set("table")
 local boxes, groups = set("div section ul ol p header table"), set("ul ol div section p")
 local kept = set("p br div blockquote li tr h2 h3 h4 h5 h6 b strong i em")
-local attributes = set([[class id src data-src data-lazy-src data-original srcset data-srcset width height
+local attributes = set([[class id href src data-src data-lazy-src data-original srcset data-srcset width height
     hidden aria-hidden role property content]])
 local extra = set([[comment comments disqus related recommend recommended recommendation recommendations share sharing
     social newsletter subscribe promo advert advertisement ad ads sidebar cookie cookies breadcrumb breadcrumbs outbrain
@@ -232,6 +232,19 @@ local function escape(s) return (s:gsub("[&<>\"]", {["&"]="&amp;", ["<"]="&lt;",
 -- The file name without the size that WordPress adds, to recognize the same picture.
 local function file(address)
     return (address:gsub("[?#].*", ""):gsub(".*/", ""):gsub("%.%w+$", ""):gsub("%-%d+x%d+$", ""))
+end
+
+-- Sites that comment on articles of others, like Menéame, name the link to the article in their feed.
+-- Its address, or nil if there is none.
+function M.original(body, link)
+    for attrs, label in body:gmatch("<[aA]%s([^>]*)>(.-)</[aA]>") do
+        label = text.decode((label:gsub("<[^>]*>", ""))):lower():match("^%s*(.-)%s*$")
+        if #label <= 40 and ((" " .. label .. " "):find("%Woriginal%W") or label == "[link]") then
+            local href = tag(attrs .. ">", 1).href
+            local address = href and http.secure(url.absolute(link, (href:gsub("%s+", ""))))
+            if address and address ~= http.secure(link) then return address end
+        end
+    end
 end
 
 -- The article as simple HTML with absolute addresses, or nil if the page has none that can be recognized.

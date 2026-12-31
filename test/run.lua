@@ -10,7 +10,7 @@ package.preload["util"] = function()
 end
 package.preload["kfr_http"] = function()
     local function valid(s) return s:match("^https://") ~= nil end
-    return {valid=valid, secure=function(s) return valid(s) and s or nil end}
+    return {valid=valid, secure=function(s) s = s:gsub("^http://", "https://"); return valid(s) and s or nil end}
 end
 package.preload["socket.url"] = function() return {absolute=function(base, s) return s:match("^%a+:") and s or base .. s end} end
 local archive
@@ -217,6 +217,17 @@ end
 has(extract("<meta charset='iso-8859-1'><p>Can\231\243 \150 " .. long .. "</p>", site), {"Cançó – "}, {})
 has(extract("<p>Can\231\243 " .. long .. "</p>", site, "windows-1252"), {"Cançó"}, {})
 equal(extract("<p>\207\240\232 " .. long .. "</p>", site, "windows-1251"), nil, "other alphabets")
+
+local original = require("kfr_full").original
+local story = "https://site.example/story/1"
+equal(original('<p>Summary</p><p>&#187;&nbsp;<a href="http://site.example/go?a=1&amp;id=1" >noticia original</a> (example.org)</p>', story),
+    "https://site.example/go?a=1&id=1", "link to the original")
+equal(original("<a href='https://site.example/u'>/u/me</a> <span><a href='https://example.org/a'>[link]</a></span>", story),
+    "https://example.org/a", "link of a forum")
+for _, none in ipairs({"", "<p>original</p>", "<a href='" .. story .. "'>Original</a>", "<a href='javascript:x()'>original</a>", "<a>original</a>",
+    "<a href='https://example.org/a'>A long headline about the originality of the work of others</a>", "<a href='https://example.org/a'>source</a>"}) do
+    equal(original(none, story), nil, "no original in " .. none)
+end
 
 local function sized(width, height)
     local function word(n) return string.char(0, 0, math.floor(n / 256), n % 256) end

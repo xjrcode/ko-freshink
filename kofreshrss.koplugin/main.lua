@@ -368,9 +368,13 @@ local function prefersFull(row)
     return row.full
 end
 
+-- The article in the page of the story, or in the one it comments on.
 local function fetchFull(row)
-    local page, final, charset = http.page(http.secure(row.link))
-    return full.extract(page, final, charset)
+    local function fetch(address) return full.extract(http.page(address)) end
+    local original = full.original(read(cache(row.id) .. ".html"), row.link)
+    if not original then return fetch(http.secure(row.link)) end
+    local got, html = pcall(fetch, http.secure(row.link))
+    return got and html or fetch(original)
 end
 
 -- With whole, shows the text of the page instead of the one in the feed.
