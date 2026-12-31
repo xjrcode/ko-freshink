@@ -23,9 +23,13 @@ local texts = {
     ["Hidden"] = {"Amagades", "Ocultas"},
     ["Small"] = {"Petites", "Pequeñas"},
     ["Large"] = {"Grans", "Grandes"},
-    ["Enter an HTTPS address, the username and the API password."] = {
-        "Cal una adreça HTTPS, l’usuari i la contrasenya de l’API.",
-        "Hacen falta una dirección HTTPS, el usuario y la contraseña de la API."},
+    ["Enter an address that starts with https:// or http://, the username and the API password."] = {
+        "Escriu una adreça que comenci per https:// o http://, l’usuari i la contrasenya de l’API.",
+        "Escribe una dirección que empiece por https:// o http://, el usuario y la contraseña de la API."},
+    ["This address does not use HTTPS. Anyone on the network could read your password and take over the account. Go on only if you trust the whole network, such as your home network or a VPN."] = {
+        "Aquesta adreça no fa servir HTTPS. Qualsevol persona de la xarxa podria llegir la teva contrasenya i entrar al compte. Continua només si et refies de tota la xarxa, com la de casa o una VPN.",
+        "Esta dirección no usa HTTPS. Cualquiera en la red podría leer tu contraseña y entrar en la cuenta. Continúa solo si te fías de toda la red, como la de casa o una VPN."},
+    ["Connect anyway"] = {"Connecta igualment", "Conectar igualmente"},
     ["Disconnect the current account before changing it."] = {
         "Desconnecta el compte actual abans de canviar-lo.", "Desconecta la cuenta actual antes de cambiarla."},
     ["Connecting to FreshRSS…"] = {"Connectant a FreshRSS…", "Conectando con FreshRSS…"},

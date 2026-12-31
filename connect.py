@@ -14,8 +14,9 @@ from urllib.parse import quote
 
 def request(url, form=None, token=None):
     """Return (HTTP status, body). Secrets go through stdin, so they never show up in the process list."""
+    scheme = url.partition(":")[0]
     config = [f'url = "{url}"', 'user-agent = "KOFreshRSS/1.0 KOReader"', "silent", "show-error",
-              "max-time = 30", 'proto = "=https"', r'write-out = "\n%{http_code}"']
+              "max-time = 30", f'proto = "={scheme}"', r'write-out = "\n%{http_code}"']
     if form is not None:
         config.append(f'data = "{form}"')
     if token:
@@ -30,8 +31,12 @@ def request(url, form=None, token=None):
 def main():
     folder = sys.argv[1] if len(sys.argv) > 1 else "/Volumes/Kindle/koreader"
     endpoint = input("Adreça de FreshRSS: ").strip().rstrip("/")
-    if not endpoint.startswith("https://") or any(c in endpoint for c in '"\\?# '):
-        sys.exit("Cal una adreça HTTPS, sense paràmetres.")
+    if not endpoint.startswith(("https://", "http://")) or any(c in endpoint for c in '"\\?# '):
+        sys.exit("Cal una adreça que comenci per https:// o http://, sense paràmetres.")
+    if endpoint.startswith("http://"):
+        print("Sense HTTPS, qualsevol persona de la xarxa podria llegir la contrasenya i entrar al compte.")
+        if input("Vols continuar? [s/N] ").strip().lower() != "s":
+            sys.exit("No s’ha enviat res.")
     if not endpoint.endswith("/api/greader.php"):
         endpoint += "/api/greader.php"
     user = input("Usuari: ").strip()

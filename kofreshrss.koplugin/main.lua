@@ -251,33 +251,40 @@ function Plugin:login()
         for i = 1, 2 do fields[i] = fields[i]:gsub("^%s+", ""):gsub("%s+$", "") end
         fields[3] = fields[3]:gsub("%c", "")
         local endpoint = fields[1]:gsub("/+$", "")
-        if not http.valid(endpoint) or endpoint:find("?",1,true) or fields[2]=="" or fields[3]=="" then
-            return info(tr("Enter an HTTPS address, the username and the API password."))
+        if not http.valid(endpoint, true) or endpoint:find("?",1,true) or fields[2]=="" or fields[3]=="" then
+            return info(tr("Enter an address that starts with https:// or http://, the username and the API password."))
         end
         if not endpoint:match("/api/greader%.php$") then endpoint = endpoint .. "/api/greader.php" end
         if db.endpoint and (db.endpoint ~= endpoint or db.user ~= fields[2]) then
             return info(tr("Disconnect the current account before changing it."))
         end
-        UIManager:close(dialog)
-        NetworkMgr:runWhenConnected(function()
-            local ok = run(tr("Connecting to FreshRSS…"), function()
-                token = sync.login(http.request, endpoint, fields[2], fields[3])
-                db.endpoint, db.user = endpoint, fields[2]
-                db.folder = db.folder or tostring(os.time())
-                save()
+        local function start()
+            UIManager:close(dialog)
+            NetworkMgr:runWhenConnected(function()
+                local ok = run(tr("Connecting to FreshRSS…"), function()
+                    token = sync.login(http.request, endpoint, fields[2], fields[3])
+                    db.endpoint, db.user = endpoint, fields[2]
+                    db.folder = db.folder or tostring(os.time())
+                    save()
+                end)
+                if not ok then return end
+                if db.remember then return self:download() end
+                UIManager:show(ConfirmBox:new{
+                    text=tr("Save the session on this device? It is stored unencrypted. Otherwise you will need the password each time you open KOReader."),
+                    ok_text=tr("Save"), cancel_text=tr("Do not save"),
+                    ok_callback=function()
+                        run(nil, function() db.remember = true; save() end)
+                        self:download()
+                    end,
+                    cancel_callback=function() self:download() end,
+                })
             end)
-            if not ok then return end
-            if db.remember then return self:download() end
-            UIManager:show(ConfirmBox:new{
-                text=tr("Save the session on this device? It is stored unencrypted. Otherwise you will need the password each time you open KOReader."),
-                ok_text=tr("Save"), cancel_text=tr("Do not save"),
-                ok_callback=function()
-                    run(nil, function() db.remember = true; save() end)
-                    self:download()
-                end,
-                cancel_callback=function() self:download() end,
-            })
-        end)
+        end
+        if http.valid(endpoint) then return start() end
+        UIManager:show(ConfirmBox:new{
+            text=tr("This address does not use HTTPS. Anyone on the network could read your password and take over the account. Go on only if you trust the whole network, such as your home network or a VPN."),
+            ok_text=tr("Connect anyway"), ok_callback=start,
+        })
     end
     dialog = MultiInputDialog:new{
         title="FreshRSS",

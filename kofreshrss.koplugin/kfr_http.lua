@@ -25,15 +25,17 @@ local function matches(host, cert)
     return false
 end
 
-function M.valid(address)
+-- With plain, the address may also go without HTTPS.
+function M.valid(address, plain)
     if type(address) ~= "string" or address:find("[%c%s\\]") then return false end
     local u = url.parse(address)
-    return u and u.scheme == "https" and u.host and u.host:match("^[%w.-]+$")
+    return u and (u.scheme == "https" or plain and u.scheme == "http") and u.host and u.host:match("^[%w.-]+$")
         and not u.userinfo and not u.user and not u.fragment
 end
 
 function M.request(address, token, form, limit)
-    assert(M.valid(address) and not http.PROXY, tr("A direct HTTPS address is required."))
+    -- Only the API of the user's server, which the user accepted, may go without HTTPS.
+    assert(M.valid(address, token or form) and not http.PROXY, tr("A direct HTTPS address is required."))
     local host = url.parse(address).host:lower()
     local factory = https.tcp{verify="peer", cafile="data/ca-bundle.crt"}
     local function create()
@@ -65,7 +67,7 @@ function M.request(address, token, form, limit)
     local old_block, old_total = socketutil.block_timeout, socketutil.total_timeout
     socketutil:set_timeout(10, 30)
     local ok, result, status = pcall(http.request, {
-        url=address, redirect=false, create=create, headers=headers,
+        url=address, redirect=false, create=M.valid(address) and create or nil, headers=headers,
         method=form and "POST" or "GET", source=form and ltn12.source.string(form),
         sink=function(chunk)
             if chunk then

@@ -133,6 +133,27 @@ equal(sized(1000, 1000), "70", "square photograph")
 equal(sized(600, 1200), "40", "tall photograph")
 equal(sized(200, 100), nil, "small image")
 
+-- Only the API may go without HTTPS, and a server with HTTPS always has its certificate checked.
+local sent
+package.preload["socket.http"] = function() return {request=function(r) sent = r; r.sink("ok"); return 1, 200 end} end
+package.preload["ssl.https"] = function() return {tcp=function(options) return function() return options end end} end
+package.preload["ltn12"] = function() return {source={string=function(s) return s end}} end
+package.preload["socketutil"] = function() return {set_timeout=function() end} end
+package.loaded["socket.url"] = {parse=function(s)
+    local scheme, host = s:match("^(%a+)://([^/:]+)")
+    return {scheme=scheme, host=host}
+end}
+local web = dofile("kofreshrss.koplugin/kfr_http.lua")
+equal(web.request("http://nas:8080/api", "session"), "ok", "API without HTTPS")
+equal(sent.create, nil, "plain connection")
+equal(web.request("http://nas/accounts/ClientLogin", nil, "Email=a"), "ok", "login without HTTPS")
+equal(web.request("https://e.org/api", "session"), "ok", "API with HTTPS")
+equal(sent.create and sent.create().verify, "peer", "certificate check")
+sent = nil
+equal(pcall(web.request, "http://e.org/photo.jpg"), false, "photograph without HTTPS")
+equal(pcall(web.request, "ftp://nas/api", "session"), false, "other schemes")
+equal(sent, nil, "nothing sent")
+
 -- Every text in the code has a translation with the same placeholders, and none is left over.
 local tr = require("kfr_i18n")
 local used = {}

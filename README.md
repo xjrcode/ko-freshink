@@ -49,10 +49,14 @@ On a Kindle connected by USB that folder is `koreader/plugins`.
 
 ## Connect
 
-Open **Tools → KO FreshRSS → Connect to FreshRSS** and enter the HTTPS address,
+Open **Tools → KO FreshRSS → Connect to FreshRSS** and enter the server address,
 the username and the API password set in FreshRSS. The password is never saved.
 The session token is kept only if you accept, and it is stored **unencrypted**,
 because KOReader has no protected storage.
+
+Use HTTPS if you can. A server at an `http://` address also works, after a warning:
+the password and the session travel unencrypted, so do it only on a network you trust.
+Photographs and original pages still need HTTPS.
 
 If typing the password on the device is a problem, sign in from the computer.
 Connect the device by USB and run `python3 connect.py`. It sends the same
