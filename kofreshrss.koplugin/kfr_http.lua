@@ -54,7 +54,7 @@ function M.request(address, token, form, limit)
         end
         return conn
     end
-    local headers = {["accept-encoding"]="identity", ["user-agent"]="KOFreshRSS/1.0 KOReader"}
+    local headers = {["accept-encoding"]="identity", ["user-agent"]="KOFreshInk/1.0 KOReader"}
     if token then
         assert(not token:find("%c"))
         headers.authorization = "GoogleLogin auth=" .. token

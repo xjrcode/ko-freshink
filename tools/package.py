@@ -11,9 +11,10 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+# The folder and the ZenPM identifiers keep the first name, so installed copies still update.
 PLUGIN = "kofreshrss.koplugin"
-SOURCE = "https://github.com/xjrcode/ko-freshrss"
-RAW = "https://raw.githubusercontent.com/xjrcode/ko-freshrss/main/"
+SOURCE = "https://github.com/xjrcode/ko-freshink"
+RAW = "https://raw.githubusercontent.com/xjrcode/ko-freshink/main/"
 
 
 def save(name, data):
@@ -35,10 +36,10 @@ def main():
 
     save("manifest.json", {
         "schema_version": "1",
-        "repo": {"id": "ko-freshrss", "name": "KO FreshRSS", "url": RAW},
+        "repo": {"id": "ko-freshrss", "name": "KO FreshInk", "url": RAW},
         "packages": [{
             "id": "kofreshrss",
-            "name": "KO FreshRSS",
+            "name": "KO FreshInk",
             "version": version,
             "description": "Read FreshRSS articles offline and sync read and favorite states.",
             "author": "xjrcode",
@@ -59,7 +60,7 @@ def main():
     releases = json.loads(index.read_text(encoding="utf-8"))["releases"] if index.exists() else []
     tag = f"v{version}"
     releases = [release for release in releases if release["tag_name"] != tag]
-    releases.insert(0, {"tag_name": tag, "name": f"KO FreshRSS {version}", "prerelease": False, "assets": [{
+    releases.insert(0, {"tag_name": tag, "name": f"KO FreshInk {version}", "prerelease": False, "assets": [{
         "name": archive.name,
         "size": len(data),
         "digest": "sha256:" + hashlib.sha256(data).hexdigest(),

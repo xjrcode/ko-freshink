@@ -4,7 +4,7 @@
 local M = {}
 
 local texts = {
-    ["KO FreshRSS settings could not be read. The file kofreshrss.json was kept."] = {
+    ["KO FreshInk settings could not be read. The file kofreshrss.json was kept."] = {
         "No es pot llegir la configuració. S’ha conservat el fitxer kofreshrss.json.",
         "No se puede leer la configuración. Se ha conservado el archivo kofreshrss.json."},
     ["The operation could not be completed. Check the API and the free space."] = {

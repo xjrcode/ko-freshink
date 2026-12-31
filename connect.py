@@ -15,7 +15,7 @@ from urllib.parse import quote
 def request(url, form=None, token=None):
     """Return (HTTP status, body). Secrets go through stdin, so they never show up in the process list."""
     scheme = url.partition(":")[0]
-    config = [f'url = "{url}"', 'user-agent = "KOFreshRSS/1.0 KOReader"', "silent", "show-error",
+    config = [f'url = "{url}"', 'user-agent = "KOFreshInk/1.0 KOReader"', "silent", "show-error",
               "max-time = 30", f'proto = "={scheme}"', r'write-out = "\n%{http_code}"']
     if form is not None:
         config.append(f'data = "{form}"')

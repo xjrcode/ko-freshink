@@ -90,7 +90,7 @@ function Plugin:init()
         if lfs.attributes(index) then
             local ok, data = pcall(function() return assert(json.decode(read(index))) end)
             if not ok or type(data) ~= "table" or not data.items or not data.feeds then
-                info(tr("KO FreshRSS settings could not be read. The file kofreshrss.json was kept."))
+                info(tr("KO FreshInk settings could not be read. The file kofreshrss.json was kept."))
                 return
             end
             db, token = data, data.token
@@ -107,7 +107,7 @@ function Plugin:init()
     end
     self.ui.menu:registerToMainMenu(self)
     require("dispatcher"):registerAction("kofreshrss", {
-        category="none", event="KOFreshRSS", title="KO FreshRSS", general=true,
+        category="none", event="KOFreshRSS", title="KO FreshInk", general=true,
     })
 end
 
@@ -491,7 +491,7 @@ function Plugin:show()
         end}
     end
     self.list = List:new{
-        title=(view.feed and db.feeds[view.feed] or view.folder or "KO FreshRSS") .. " ▾",
+        title=(view.feed and db.feeds[view.feed] or view.folder or "KO FreshInk") .. " ▾",
         tabs={tab(tr("All"), "all"), tab(tr("Unread"), "unread"), tab(tr("Favorites"), "starred"),
             {text=tr("Sync"), callback=function() self:download() end}},
         rows=rows, first=view.first, lines=db.lines or 2,
@@ -613,7 +613,7 @@ function Plugin:addToMainMenu(menu_items)
         end}
     end
     -- Built each time it opens, so that it follows the chosen language.
-    menu_items.kofreshrss = {text="KO FreshRSS", sorting_hint="tools", sub_item_table_func=function()
+    menu_items.kofreshrss = {text="KO FreshInk", sorting_hint="tools", sub_item_table_func=function()
         local reading = self.article and db.items[self.article]
         local entries = {
             {text=reading and tr("Back to the list") or tr("Articles"), callback=function() self:onKOFreshRSS() end},

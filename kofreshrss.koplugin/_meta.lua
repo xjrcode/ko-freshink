@@ -4,8 +4,8 @@ local descriptions = {
     es = "Lee artículos de FreshRSS en EPUB y sincroniza los leídos y los favoritos.",
 }
 return {
-    fullname = "KO FreshRSS",
+    fullname = "KO FreshInk",
     description = descriptions[tostring(language):sub(1, 2)]
         or "Reads FreshRSS articles as EPUB and syncs read and favorite states.",
-    version = "1.1.0",
+    version = "1.1.1",
 }
