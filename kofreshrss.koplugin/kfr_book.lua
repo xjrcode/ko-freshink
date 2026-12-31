@@ -159,13 +159,16 @@ blockquote { margin: 0.3em 1em 0.8em; font-style: italic; }
 .photo, .figure { text-align: center; margin: 0.5em 0 0.9em; }
 .photo img { height: auto; }
 .figure img { max-width: 100%; }
+.switch { text-align: center; margin: 1.4em 0 0.6em; }
+.switch a { text-decoration: none; color: black; font-weight: bold; border: 1px solid black; padding: 0.4em 1.2em; }
 .end { text-align: left; margin-top: 1.2em; }
 ]]
 
--- main.lua handles this address.
-M.back = "kofreshrss:back"
+-- main.lua handles these addresses.
+M.back, M.full, M.feed = "kofreshrss:back", "kofreshrss:full", "kofreshrss:feed"
 
-function M.create(path, row, feed, html, fetch)
+-- With full, html is the text of the page instead of the one in the feed.
+function M.create(path, row, feed, html, fetch, full)
     local content, images = render(html, row.link, fetch)
     if content == "" then content = "<p>" .. tr("The feed did not include the text of this article.") .. "</p>" end
     local title = escape(text.plain(row.title))
@@ -203,12 +206,14 @@ function M.create(path, row, feed, html, fetch)
 <navLabel><text>%s</text></navLabel><content src="article.xhtml"/></navPoint></navMap></ncx>]], uid,title,title))
         add("style.css", style)
         local back = '<a href="' .. M.back .. '">‹ ' .. tr("Back to the list") .. '</a>'
+        local switch = http.secure(row.link) and '<p class="switch"><a href="' .. (full and M.feed or M.full) .. '">'
+            .. (full and tr("Feed text") or tr("Full text")) .. '</a></p>' or ""
         local link = http.valid(row.link) and '  ·  <a href="' .. escape(row.link) .. '">Original</a>' or ""
         add("article.xhtml", string.format([[<?xml version="1.0" encoding="UTF-8"?>
 <html xmlns="http://www.w3.org/1999/xhtml"><head><title>%s</title>
 <link rel="stylesheet" type="text/css" href="style.css"/></head>
-<body><p class="back">%s</p><h1>%s</h1><p class="source">%s</p>%s<p class="end">%s%s</p></body></html>]],
-            title, back, title, escape(feed), content, back, link))
+<body><p class="back">%s</p><h1>%s</h1><p class="source">%s</p>%s%s<p class="end">%s%s</p></body></html>]],
+            title, back, title, escape(feed), content, switch, back, link))
     end)
     archive:close()
     if not ok then os.remove(tmp); error(err) end

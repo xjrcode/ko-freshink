@@ -9,9 +9,10 @@ package.preload["util"] = function()
     }
 end
 package.preload["kfr_http"] = function()
-    return {valid=function(s) return s:match("^https://") ~= nil end}
+    local function valid(s) return s:match("^https://") ~= nil end
+    return {valid=valid, secure=function(s) return valid(s) and s or nil end}
 end
-package.preload["socket.url"] = function() return {absolute=function(base, s) return s:match("^%a+://") and s or base .. s end} end
+package.preload["socket.url"] = function() return {absolute=function(base, s) return s:match("^%a+:") and s or base .. s end} end
 local archive
 package.preload["ffi/archiver"] = function()
     return {Writer={new=function()
@@ -118,6 +119,45 @@ for _, expected in ipairs({"<h3>Títol</h3>", "<p>Un <b>mot </b><b><i>clau</i></
     if not text:find(expected, 1, true) then error("Missing " .. expected .. " in\n" .. text) end
 end
 equal(text:find("alert", 1, true), nil, "scripts")
+equal(text:match('href="kofreshrss:(%a+)">Full text<'), "full", "button for the full text")
+book.create(path, row, "Diari", "<p>Text</p>", nil, true)
+os.remove(path)
+os.remove(path .. ".tmp")
+equal(archive["article.xhtml"]:match('href="kofreshrss:(%a+)">Feed text<'), "feed", "button for the feed text")
+
+-- The same pages as FullTextTest.java in FreshInk.
+local extract = require("kfr_full").extract
+local long = ("A sentence of the article that is long enough to count, with a comma. "):rep(4)
+local function count(s, what) return select(2, s:gsub(what, "")) end
+local function has(html, expected, missing)
+    for _, word in ipairs(expected) do if not html:find(word, 1, true) then error("Missing " .. word .. " in\n" .. html) end end
+    for _, word in ipairs(missing) do if html:find(word, 1, true) then error("Unexpected " .. word .. " in\n" .. html) end end
+end
+local site = "https://example.org"
+local html = extract("<head><title>x</title><meta property='og:image' content='https://example.org/hero-1200x675.jpg'></head><body class='has-sidebar'>" ..
+    "<nav><p>" .. long .. "MENU</p></nav><article><h1>Title</h1><div class='text'><p>First " .. long .. "</p>" ..
+    "<h2>Part</h2><div class='newsletter-box'><p>Subscribe to our newsletter today, it is free of charge</p></div>" ..
+    "<p>Second <a href='/more'>link</a>, " .. long .. "</p><img data-src='/late.jpg' src='data:image/gif;base64,AA'>" ..
+    "<img src='/pixel.gif' width='1'><script>if (a < b) alert('</p>')</script><!-- <p>HIDDEN</p> -->" ..
+    "<p title='a > b' onclick='x()'>Third &amp; last, " .. long .. "</p></div></article>" ..
+    "<div class='comments'><p>COMMENT " .. long .. "</p></div><footer><p>" .. long .. "</p></footer></body>", site)
+equal(html:sub(1, 47), '<img src="https://example.org/hero-1200x675.jpg', "lead image")
+has(html, {"First", "<h2>Part</h2>", "Second link, ", "Third &amp; last", "https://example.org/late.jpg"},
+    {"MENU", "Title", "newsletter", "pixel", "alert", "onclick", "COMMENT", "HIDDEN", "a > b"})
+has(extract("<div id='main'><div><p>One " .. long .. "</p></div><div class='ad'><p>" .. long .. "BUY</p></div><div><p>Two " .. long ..
+    "</p></div><div><div><p>Three " .. long .. "</p></div></div></div>", site), {"One", "Two", "Three"}, {"BUY"})
+equal(count(extract("<meta property='og:image' content='https://example.org/a-1200x675.jpg'><article><p>" .. long ..
+    "</p><img src='/a-600x300.jpg'><p>" .. long .. "</p></article>", site), "<img"), 1, "repeated lead image")
+has(extract("<article><p>One " .. long .. "<p>Two " .. long .. "<ul><li>Dot<li>Dash</ul></article>", site),
+    {"</p><p>Two", "<li>Dot</li><li>Dash</li>"}, {})
+equal(extract("<div id='app'></div><p>Turn on JavaScript to read this page, please.</p>", site), nil, "page without an article")
+equal(extract("", site), nil, "empty page")
+for _, broken in ipairs({"<", "<p", "<p class=", "<p class='", "<!--", "</", "<script>", "</p></div><b></i>"}) do
+    equal(extract(broken, site), nil, "broken page " .. broken)
+end
+has(extract("<meta charset='iso-8859-1'><p>Can\231\243 \150 " .. long .. "</p>", site), {"Cançó – "}, {})
+has(extract("<p>Can\231\243 " .. long .. "</p>", site, "windows-1252"), {"Cançó"}, {})
+equal(extract("<p>\207\240\232 " .. long .. "</p>", site, "windows-1251"), nil, "other alphabets")
 
 local function sized(width, height)
     local function word(n) return string.char(0, 0, math.floor(n / 256), n % 256) end
@@ -134,15 +174,20 @@ equal(sized(600, 1200), "40", "tall photograph")
 equal(sized(200, 100), nil, "small image")
 
 -- Only the API may go without HTTPS, and a server with HTTPS always has its certificate checked.
-local sent
-package.preload["socket.http"] = function() return {request=function(r) sent = r; r.sink("ok"); return 1, 200 end} end
+local sent, answers
+package.preload["socket.http"] = function() return {request=function(r)
+    sent = r
+    local answer = answers and answers[r.url]
+    r.sink("ok")
+    return 1, answer and answer[1] or 200, answer and answer[2] or {}
+end} end
 package.preload["ssl.https"] = function() return {tcp=function(options) return function() return options end end} end
 package.preload["ltn12"] = function() return {source={string=function(s) return s end}} end
 package.preload["socketutil"] = function() return {set_timeout=function() end} end
 package.loaded["socket.url"] = {parse=function(s)
     local scheme, host = s:match("^(%a+)://([^/:]+)")
-    return {scheme=scheme, host=host}
-end}
+    return {scheme=scheme, host=host, fragment=s:match("#(.*)")}
+end, absolute=function(base, s) return s:match("^%a+://") and s or base:match("^%a+://[^/]+") .. s end}
 local web = dofile("kofreshrss.koplugin/kfr_http.lua")
 equal(web.request("http://nas:8080/api", "session"), "ok", "API without HTTPS")
 equal(sent.create, nil, "plain connection")
@@ -153,6 +198,19 @@ sent = nil
 equal(pcall(web.request, "http://e.org/photo.jpg"), false, "photograph without HTTPS")
 equal(pcall(web.request, "ftp://nas/api", "session"), false, "other schemes")
 equal(sent, nil, "nothing sent")
+
+equal(web.secure("http://e.org/a#b"), "https://e.org/a", "page address")
+equal(web.secure("ftp://e.org/a"), nil, "page without a web address")
+answers = {["https://e.org/a"]={301, {location="http://www.e.org/b#c"}}, ["https://www.e.org/b"]={302, {location="/d"}},
+    ["https://www.e.org/d"]={200, {["content-type"]='text/html; charset="ISO-8859-1"'}},
+    ["https://e.org/loop"]={302, {location="/loop"}}, ["https://e.org/no"]={403, {}}}
+local _, final, charset = web.page("https://e.org/a")
+equal(final .. " " .. charset, "https://www.e.org/d ISO-8859-1", "redirected page")
+equal(sent.create and sent.headers.authorization, nil, "page without the session")
+equal(pcall(web.page, "https://e.org/loop"), false, "endless redirection")
+local _, blocked = pcall(web.page, "https://e.org/no")
+equal(blocked:match("HTTP %d+$"), "HTTP 403", "blocked page")
+equal(blocked:find("password", 1, true), nil, "message of a blocked page")
 
 -- Every text in the code has a translation with the same placeholders, and none is left over.
 local tr = require("kfr_i18n")

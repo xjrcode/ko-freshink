@@ -15,6 +15,7 @@ local lfs = require("libs/libkoreader-lfs")
 local http = require("kfr_http")
 local sync = require("kfr_sync")
 local book = require("kfr_book")
+local full = require("kfr_full")
 local photo = require("kfr_photo")
 local plain = require("kfr_text").plain
 local tr = require("kfr_i18n")
@@ -118,13 +119,14 @@ function Plugin:articleId(file)
     return id and db.items[id] and id
 end
 
--- The first four come from earlier versions, whose articles had other margins.
-local suffixes = {"-text", "-photos", "-original-text", "-original-photos",
-    "-page", "-pictures", "-original-page", "-original-pictures"}
+-- All but the first four come from earlier versions.
+local suffixes = {"-page", "-pictures", "-full-page", "-full-pictures",
+    "-text", "-photos", "-original-text", "-original-photos", "-original-page", "-original-pictures"}
 
 local function forget(id)
     local base = cache(id)
     os.remove(base .. ".html")
+    os.remove(base .. "-full.html")
     os.remove(base .. "-thumb.jpg")
     for _, suffix in ipairs(suffixes) do
         os.remove(base .. suffix .. ".epub")
@@ -307,26 +309,31 @@ function Plugin:login()
     dialog:onShowKeyboard()
 end
 
-function Plugin:open(row, original)
+-- With whole, shows the text of the page instead of the one in the feed. Without it, the one shown last time.
+function Plugin:open(row, whole)
+    if whole == nil then whole = row.full end
+    local saved = cache(row.id) .. "-full.html"
+    if whole and not lfs.attributes(saved) then
+        local address = http.secure(row.link)
+        if not NetworkMgr:isConnected() then
+            return NetworkMgr:runWhenConnected(function() self:open(row, true) end)
+        end
+        if not run(tr("Getting the full text…"), function()
+            local page, final, charset = http.page(address)
+            local html = full.extract(page, final, charset)
+            if not html then error(tr("No article was found in the page. The site may need JavaScript or a subscription."), 0) end
+            write(saved, html)
+        end) then return end
+    end
     local ok, path = run(tr("Preparing the article…"), function()
-        local base = cache(row.id) .. (original and "-original" or "")
+        local base = cache(row.id) .. (whole and "-full" or "")
         local photos, plain = base .. "-pictures.epub", base .. "-page.epub"
         if db.images and lfs.attributes(photos) then return photos end
         local fetch = db.images and NetworkMgr:isConnected() and http.request or nil
         if not fetch and lfs.attributes(plain) then return plain end
-        local html
-        if original then
-            html = http.request(row.link, nil, nil, 3*1024*1024)
-            local lower = html:lower()
-            local start, finish = lower:find("<article[%s>].-</article%s*>")
-            if not start then start, finish = lower:find("<main[%s>].-</main%s*>") end
-            if not start then error(tr("The article was not found in the page. Open the FreshRSS version."), 0) end
-            html = html:sub(start, finish)
-        else
-            html = read(base .. ".html")
-        end
+        local html = read(base .. ".html")
         local target = fetch and photos or plain
-        local count = book.create(target, row, db.feeds[row.feed], html, fetch)
+        local count = book.create(target, row, db.feeds[row.feed], html, fetch, whole)
         if fetch and count == 0 then
             assert(os.rename(target, plain))
             return plain
@@ -334,7 +341,7 @@ function Plugin:open(row, original)
         return target
     end)
     if not ok then return end
-    run(nil, function() sync.set(db, row.id, "read", true); save() end)
+    run(nil, function() row.full = whole or nil; sync.set(db, row.id, "read", true); save() end)
     if self.list then UIManager:close(self.list); self.list = nil end
     if self.ui.document then
         local old = self.article and self.ui.document.file
@@ -396,8 +403,8 @@ function Plugin:hold(row, list)
             self:toggle(row.id, "starred"); list:refresh()
         end),
     }
-    if http.valid(row.link) then
-        buttons[#buttons+1] = entry(tr("Read the original as EPUB"), function() self:open(row, true) end)
+    if http.secure(row.link) then
+        buttons[#buttons+1] = entry(row.full and tr("Feed text") or tr("Full text"), function() self:open(row, not row.full) end)
     end
     dialog = ButtonDialog:new{title=headline(row), buttons=buttons}
     UIManager:show(dialog)
@@ -552,8 +559,13 @@ function Plugin:returnGestures()
     if ui.link then
         local follow = ui.link.onGotoLink
         ui.link.onGotoLink = function(this, link, ...)
-            if type(link) == "table" and type(link.xpointer) == "string"
-                and link.xpointer:match("^%a+:back$") then return leave() end
+            local action = type(link) == "table" and type(link.xpointer) == "string"
+                and link.xpointer:match("^%a+:(%a+)$")
+            if action == "back" then return leave() end
+            if action == "full" or action == "feed" then
+                UIManager:nextTick(function() self:open(db.items[self.article], action == "full") end)
+                return true
+            end
             return follow(this, link, ...)
         end
     end
@@ -589,17 +601,22 @@ function Plugin:onReaderReady()
                 UIManager:nextTick(fn)
             end}}
         end
+        local buttons = {
+            entry(tr("Next article"), function() self:open(following) end, following ~= nil),
+            entry(tr("Back to the list"), function() self.ui:onHome() end),
+            entry(row.starred and tr("Remove from favorites") or tr("Add to favorites"), function()
+                if self:toggle(row.id, "starred") then
+                    Notification:notify(row.starred and tr("Added to favorites") or tr("Removed from favorites"))
+                end
+            end),
+        }
+        if http.secure(row.link) then
+            table.insert(buttons, 2, entry(row.full and tr("Feed text") or tr("Full text"),
+                function() self:open(row, not row.full) end))
+        end
         dialog = ButtonDialog:new{
             name="end_document", title=following and tr("Next: %s", headline(following)) or tr("This is the last article in the list."),
-            buttons={
-                entry(tr("Next article"), function() self:open(following) end, following ~= nil),
-                entry(tr("Back to the list"), function() self.ui:onHome() end),
-                entry(row.starred and tr("Remove from favorites") or tr("Add to favorites"), function()
-                    if self:toggle(row.id, "starred") then
-                        Notification:notify(row.starred and tr("Added to favorites") or tr("Removed from favorites"))
-                    end
-                end),
-            },
+            buttons=buttons,
         }
         UIManager:show(dialog)
         return true

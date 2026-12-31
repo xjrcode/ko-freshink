@@ -33,7 +33,13 @@ function M.valid(address, plain)
         and not u.userinfo and not u.user and not u.fragment
 end
 
-function M.request(address, token, form, limit)
+-- The address of a page to read, with HTTPS even if the feed is older than that, or nil.
+function M.secure(address)
+    address = type(address) == "string" and address:gsub("#.*", ""):gsub("^http://", "https://") or nil
+    return M.valid(address) and address or nil
+end
+
+local function send(address, token, form, limit, agent)
     -- Only the API of the user's server, which the user accepted, may go without HTTPS.
     assert(M.valid(address, token or form) and not http.PROXY, tr("A direct HTTPS address is required."))
     local host = url.parse(address).host:lower()
@@ -54,7 +60,7 @@ function M.request(address, token, form, limit)
         end
         return conn
     end
-    local headers = {["accept-encoding"]="identity", ["user-agent"]="KOFreshInk/1.0 KOReader"}
+    local headers = {["accept-encoding"]="identity", ["user-agent"]=agent or "KOFreshInk/1.0 KOReader"}
     if token then
         assert(not token:find("%c"))
         headers.authorization = "GoogleLogin auth=" .. token
@@ -66,7 +72,7 @@ function M.request(address, token, form, limit)
     local chunks, bytes = {}, 0
     local old_block, old_total = socketutil.block_timeout, socketutil.total_timeout
     socketutil:set_timeout(10, 30)
-    local ok, result, status = pcall(http.request, {
+    local ok, result, status, answer = pcall(http.request, {
         url=address, redirect=false, create=M.valid(address) and create or nil, headers=headers,
         method=form and "POST" or "GET", source=form and ltn12.source.string(form),
         sink=function(chunk)
@@ -79,19 +85,39 @@ function M.request(address, token, form, limit)
         end,
     })
     socketutil:set_timeout(old_block, old_total)
+    return ok and result and status, table.concat(chunks), answer or {}
+end
+
+local function failed(status)
+    error(tr("The download failed. Check the network, the certificate and the address.") ..
+        (type(status) == "number" and " HTTP " .. status or ""), 0)
+end
+
+function M.request(address, token, form, limit)
+    local status, body = send(address, token, form, limit)
     -- A proxy or firewall answers 403. FreshRSS answers 401, for the login and for an expired session.
-    if status == 403 then
+    if status == 403 and (token or form) then
         error(tr("The server blocked the request (HTTP 403). The password is not the problem. Check the proxy or firewall."), 0)
     elseif status == 401 and address:find("/accounts/ClientLogin", 1, true) then
         error(tr("FreshRSS does not accept the username or the API password (HTTP 401). Use the API password from your FreshRSS profile, not the one for the website."), 0)
-    elseif status == 401 then
+    elseif status == 401 and token then
         error(tr("FreshRSS did not accept the session (HTTP 401). Connect again."), 0)
     end
-    if not ok or not result or status ~= 200 then
-        error(tr("The download failed. Check the network, the certificate and the address.") ..
-            (type(status) == "number" and " HTTP " .. status or ""), 0)
+    if status ~= 200 then failed(status) end
+    return body
+end
+
+-- A web page, its final address and its charset. Follows redirections, always with HTTPS.
+function M.page(address)
+    for _ = 1, 6 do
+        local status, body, answer = send(address, nil, nil, 5*1024*1024, "Mozilla/5.0 (compatible; KOFreshInk/1.0)")
+        if status == 200 then
+            return body, address, (answer["content-type"] or ""):match("[cC][hH][aA][rR][sS][eE][tT]%s*=%s*[\"']?([%w_-]+)")
+        end
+        local moved = (status == 301 or status == 302 or status == 303 or status == 307 or status == 308) and answer.location
+        address = moved and M.secure(url.absolute(address, moved)) or failed(status)
     end
-    return table.concat(chunks)
+    failed()
 end
 
 return M

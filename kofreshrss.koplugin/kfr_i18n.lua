@@ -43,14 +43,16 @@ local texts = {
     ["Cancel"] = {"Cancel·la", "Cancelar"},
     ["Connect"] = {"Connecta", "Conectar"},
     ["Preparing the article…"] = {"Preparant l’article…", "Preparando el artículo…"},
-    ["The article was not found in the page. Open the FreshRSS version."] = {
-        "No s’ha trobat l’article a la pàgina. Obre la versió de FreshRSS.",
-        "No se ha encontrado el artículo en la página. Abre la versión de FreshRSS."},
+    ["Getting the full text…"] = {"Baixant el text complet…", "Descargando el texto completo…"},
+    ["No article was found in the page. The site may need JavaScript or a subscription."] = {
+        "No s’ha trobat l’article a la pàgina. Potser el web necessita JavaScript o una subscripció.",
+        "No se ha encontrado el artículo en la página. Quizá la web necesita JavaScript o una suscripción."},
     ["Mark as unread"] = {"Marca com a no llegit", "Marcar como no leído"},
     ["Mark as read"] = {"Marca com a llegit", "Marcar como leído"},
     ["Remove from favorites"] = {"Treu dels preferits", "Quitar de favoritos"},
     ["Add to favorites"] = {"Afegeix als preferits", "Añadir a favoritos"},
-    ["Read the original as EPUB"] = {"Llegeix l’original en EPUB", "Leer el original en EPUB"},
+    ["Full text"] = {"Text complet", "Texto completo"},
+    ["Feed text"] = {"Text del canal", "Texto del canal"},
     ["All feeds"] = {"Tots els canals", "Todos los canales"},
     ["Feeds"] = {"Canals", "Canales"},
     ["Mark every article in this list as read?"] = {

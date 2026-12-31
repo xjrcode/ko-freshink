@@ -75,7 +75,10 @@ To open the list with a gesture, assign **General → KO FreshInk** in
 - Swipe or press the page buttons to turn the list. Each page holds whole
   stories, and the ones you leave behind are marked as read. The option
   **Mark as read when turning the page** turns this off.
-- Tap a story to read it, or hold it to change its state or fetch the original page.
+- Tap a story to read it, or hold it to change its state or get its full text.
+- Many feeds only send the first lines. **Full text**, below the article, fetches its
+  page, keeps only the article and saves it for offline reading. **Feed text** goes back.
+  It does not work on every site: some block it or need JavaScript or a subscription.
 - Tap the title to choose a feed or folder. The menu on the left has the options.
 - To go back to the same place in the list, tap the top left corner of any page,
   where the first page shows **‹ Back to the list**, or page back from the first page.
