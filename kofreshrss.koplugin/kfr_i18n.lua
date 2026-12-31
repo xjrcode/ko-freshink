@@ -66,6 +66,10 @@ local texts = {
     ["Mark as read when turning the page"] = {"Marca com a llegits en avançar", "Marcar como leídos al avanzar"},
     ["Open articles with the full text"] = {
         "Obre els articles amb el text complet", "Abrir los artículos con el texto completo"},
+    ["Feed logo in the articles"] = {"Logotip del canal als articles", "Logotipo del canal en los artículos"},
+    ["Downloading logos…"] = {"Descarregant logotips…", "Descargando logotipos…"},
+    ["The logos will arrive with the next sync."] = {
+        "Els logotips arribaran amb la pròxima sincronització.", "Los logotipos llegarán con la próxima sincronización."},
     ["Download images when opening"] = {"Descarrega imatges en obrir", "Descargar imágenes al abrir"},
     ["All"] = {"Tots", "Todos"},
     ["Unread"] = {"No llegits", "No leídos"},

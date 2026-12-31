@@ -20,6 +20,17 @@ package.preload["ffi/archiver"] = function()
         return {open=function(_, path) archive.path = path; return assert(io.open(path, "wb")):close() end,
             close=function() end, setZipCompression=function() return true end,
             addFileFromMemory=function(_, name, bytes) archive[name] = bytes; return true end}
+    end}, Reader={new=function()
+        local kept = archive
+        return {open=function() return true end, close=function() end,
+            extractToMemory=function(_, name) return kept[name] end,
+            iterate=function()
+                local name
+                return function()
+                    repeat name = next(kept, name) until name ~= "path"
+                    return name and {path=name}
+                end
+            end}
     end}}
 end
 
@@ -124,6 +135,54 @@ book.create(path, row, "Diari", "<p>Text</p>", nil, true)
 os.remove(path)
 os.remove(path .. ".tmp")
 equal(archive["article.xhtml"]:match('href="kofreshrss:(%a+)">Feed text<'), "feed", "button for the feed text")
+
+-- The feed and the date go above the title. An update changes only what surrounds the text.
+local function order(s, ...)
+    local last = 0
+    for _, word in ipairs({...}) do
+        last = s:find(word, last + 1, true) or error("Missing or out of place: " .. word .. " in\n" .. s)
+    end
+end
+local line = "Diari  ·  31/12/26"
+row.starred = false
+book.create(path, row, "Diari", "<p>100% text</p>", nil, false, {source=line})
+order(archive["article.xhtml"], "kofreshrss:back", 'kofreshrss:full"><img', 'https://e.org/"><img', 'kofreshrss:star"><img src="star.svg',
+    'kofreshrss:unread"><img', line, "<h1>A &amp; B</h1>", "100% text", ">Full text<")
+equal(archive["article.xhtml"]:find('class="logo"', 1, true), nil, "logo turned off")
+local before = archive
+book.update(path, row, "Diari", false, {source=line})
+equal(archive, before, "nothing to update")
+row.starred = true
+book.update(path, row, "Diari", false, {source=line, logo=true, picture="PNG"})
+order(archive["article.xhtml"], 'src="starred.svg"', line, 'src="logo.png"', "<h1>", "100% text")
+equal(archive["logo.png"] .. archive["mimetype"], "PNGapplication/epub+zip", "updated files")
+for name in pairs(before) do equal(archive[name] ~= nil, true, "kept " .. name) end
+book.update(path, row, "Època", false, {logo=true})
+order(archive["article.xhtml"], "<span>È", "<h1>")
+equal(archive["logo.png"], nil, "logo without a picture")
+os.remove(path)
+
+-- Favicons of 2 x 2 pixels: transparency, a palette with a mask, a PNG inside and broken files.
+package.preload["ui/renderimage"] = function() return {} end
+local favicon = require("kfr_photo").unpack
+local function le(n, size)
+    local out = ""
+    for _ = 1, size do out = out .. string.char(n % 256); n = math.floor(n / 256) end
+    return out
+end
+local function ico(data) return "\0\0\1\0\1\0\2\2\0\0\1\0\32\0" .. le(#data, 4) .. le(22, 4) .. data end
+local function dib(depth, data)
+    return le(40, 4) .. le(2, 4) .. le(4, 4) .. le(1, 2) .. le(depth, 2) .. ("\0"):rep(24) .. data
+end
+local white = "\255\255\255"
+equal(favicon(ico(dib(32, "\1\2\3\255\9\9\9\0\0\0\0\255\0\0\0\255" .. ("\0"):rep(8)))):sub(55),
+    "\1\2\3" .. white .. "\0\0" .. "\0\0\0\0\0\0\0\0", "transparent favicon")
+equal(favicon(ico(dib(1, "\5\6\7\0\8\9\10\0" .. "\64\0\0\0\128\0\0\0" .. "\0\0\0\0\64\0\0\0"))):sub(55),
+    "\5\6\7\8\9\10\0\0" .. "\8\9\10" .. white .. "\0\0", "favicon with a palette")
+equal(favicon(ico("\137PNG rest")), "\137PNG rest", "PNG favicon")
+equal(favicon("\137PNG rest"), "\137PNG rest", "other images")
+for cut = 4, 80 do favicon(ico(dib(8, ("x"):rep(9))):sub(1, cut)) end
+equal(favicon(ico(dib(32, "short"))), nil, "broken favicon")
 
 -- The same pages as FullTextTest.java in FreshInk.
 local extract = require("kfr_full").extract

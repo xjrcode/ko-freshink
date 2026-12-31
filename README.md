@@ -80,6 +80,9 @@ To open the list with a gesture, assign **General → KO FreshInk** in
   page, keeps only the article and saves it for offline reading. **Feed text** goes back.
   The option **Open articles with the full text** does it each time you open a story.
   It does not work on every site: some block it or need JavaScript or a subscription.
+- The icons above an article switch between the full text and the feed text, open the
+  original page, add it to the favorites, and mark it as unread and go back to the list.
+- **Feed logo in the articles** shows the logo of the feed beside its name. It is off by default.
 - Tap the title to choose a feed or folder. The menu on the left has the options.
 - To go back to the same place in the list, tap the top left corner of any page,
   where the first page shows **‹ Back to the list**, or page back from the first page.

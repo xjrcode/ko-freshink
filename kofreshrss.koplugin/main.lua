@@ -120,7 +120,8 @@ function Plugin:articleId(file)
 end
 
 -- All but the first four come from earlier versions.
-local suffixes = {"-page", "-pictures", "-full-page", "-full-pictures",
+local suffixes = {"-story", "-story-pictures", "-full-story", "-full-story-pictures",
+    "-page", "-pictures", "-full-page", "-full-pictures",
     "-text", "-photos", "-original-text", "-original-photos", "-original-page", "-original-pictures"}
 
 local function forget(id)
@@ -139,6 +140,21 @@ end
 local function headline(row)
     local title = plain(row.title)
     return title ~= "" and title or tr("Untitled")
+end
+
+local function describe(row)
+    return (db.feeds[row.feed] or "") .. "  ·  " .. os.date("%d/%m/%y %H:%M", row.date)
+end
+
+local function logo(feed)
+    assert(db.folder:match("^%d+$"))
+    return root .. db.folder .. "/logo-" .. feed:gsub("%W", "_") .. ".png"
+end
+
+-- What goes above the title of an article.
+local function head(row)
+    local picture = db.logo and lfs.attributes(logo(row.feed)) and read(logo(row.feed)) or nil
+    return {source=describe(row), logo=db.logo, picture=picture}
 end
 
 -- Cut on a character boundary.
@@ -162,6 +178,7 @@ function Plugin:download()
                 progress(tr("Downloading articles… %d / %d", i, total))
             end, function(id) if id ~= open then forget(id) end end)
             if kept and not db.items[open] then db.items[open] = kept; save() end
+            if db.logo then self:logos(progress) end
             if (db.photos or 0) > 0 then self:thumbnails(progress) end
             return tr("New articles: %d", added) .. (left > 0 and
                 "\n" .. tr("Remaining: %d. Sync again to continue.", left) or "")
@@ -169,6 +186,42 @@ function Plugin:download()
         view.ids, view.first = nil, 1
         if not self.article then self:show() end
         if ok then info(result) end
+    end)
+end
+
+-- Logos of the feeds. An address that was tried is not asked for again.
+function Plugin:logos(progress)
+    db.tried = db.tried or {}
+    local server = db.endpoint:match("^%a+://[^/]+") .. "/"
+    local failures, told = 0, false
+    for feed, address in pairs(db.icons or {}) do
+        if db.feeds[feed] and db.tried[feed] ~= address then
+            if not told then progress(tr("Downloading logos…")); told = true end
+            -- Only the server itself may be without HTTPS, and only it gets the session.
+            local own = address:sub(1, #server) == server
+            local target = own and address or http.secure(address)
+            local ok, result = true, nil
+            if target then ok, result = pcall(http.request, target, own and token or nil, nil, 1024*1024) end
+            if ok or tostring(result):find("HTTP %d") then
+                if ok and result then pcall(photo.logo, result, logo(feed)) end
+                db.tried[feed] = address
+                failures = 0
+            else
+                failures = failures + 1
+                if failures == 3 then break end
+            end
+        end
+    end
+    save()
+end
+
+function Plugin:toggleLogo()
+    run(nil, function() db.logo = not db.logo; save() end)
+    if not db.logo or not token then return end
+    -- The addresses come with a sync, which also gets the logos.
+    if not db.icons then return self.article and info(tr("The logos will arrive with the next sync.")) or self:download() end
+    NetworkMgr:runWhenConnected(function()
+        run(nil, function(progress) self:logos(progress) end)
     end)
 end
 
@@ -352,13 +405,18 @@ function Plugin:open(row, whole)
     end
     local ok, path = run(tr("Preparing the article…"), function()
         local base = cache(row.id) .. (whole and "-full" or "")
-        local photos, simple = base .. "-pictures.epub", base .. "-page.epub"
-        if db.images and lfs.attributes(photos) then return photos end
+        local photos, simple = base .. "-story-pictures.epub", base .. "-story.epub"
+        local above = head(row)
+        local function ready(path)
+            book.update(path, row, db.feeds[row.feed], whole, above)
+            return path
+        end
+        if db.images and lfs.attributes(photos) then return ready(photos) end
         local fetch = db.images and NetworkMgr:isConnected() and http.request or nil
-        if not fetch and lfs.attributes(simple) then return simple end
+        if not fetch and lfs.attributes(simple) then return ready(simple) end
         local html = read(base .. ".html")
         local target = fetch and photos or simple
-        local count = book.create(target, row, db.feeds[row.feed], html, fetch, whole)
+        local count = book.create(target, row, db.feeds[row.feed], html, fetch, whole, above)
         if fetch and count == 0 then
             assert(os.rename(target, simple))
             return simple
@@ -376,6 +434,18 @@ function Plugin:open(row, whole)
         view.home = self.ui.file_chooser and self.ui.file_chooser.path
         self.ui:openFile(path)
     end
+end
+
+-- Change the star of the open article and draw it again.
+function Plugin:star()
+    local row = db.items[self.article]
+    if not self:toggle(row.id, "starred") then return end
+    self.ui:reloadDocument(function(path)
+        run(nil, function()
+            book.update(path, row, db.feeds[row.feed], path:find("-full-", 1, true) ~= nil, head(row))
+        end)
+    end, true)
+    Notification:notify(row.starred and tr("Added to favorites") or tr("Removed from favorites"))
 end
 
 -- Back from an article: restore the file browser folder and the list position,
@@ -508,6 +578,7 @@ function Plugin:options(list)
         switch(tr("Mark as read when turning the page"), "scroll"),
         switch(tr("Download images when opening"), "images"),
         switch(tr("Open articles with the full text"), "fulltext"),
+        entry((db.logo and "☑ " or "☐ ") .. tr("Feed logo in the articles"), function() self:toggleLogo() end),
         entry(tr("Language"), function() self:chooseLanguage(list) end),
     }}
     UIManager:show(dialog)
@@ -536,9 +607,7 @@ function Plugin:show()
             return ok and image or nil
         end,
         headline=headline,
-        describe=function(row)
-            return (db.feeds[row.feed] or "") .. "  ·  " .. os.date("%d/%m/%y %H:%M", row.date)
-        end,
+        describe=describe,
         on_open=function(row) self:open(row) end,
         on_hold=function(row, list) self:hold(row, list) end,
         on_move=function(first) view.first = first end,
@@ -593,6 +662,14 @@ function Plugin:returnGestures()
                 UIManager:nextTick(function() self:open(db.items[self.article], action == "full") end)
                 return true
             end
+            if action == "star" then
+                UIManager:nextTick(function() self:star() end)
+                return true
+            end
+            if action == "unread" then
+                run(nil, function() sync.set(db, self.article, "read", false); save() end)
+                return leave()
+            end
             return follow(this, link, ...)
         end
     end
@@ -631,11 +708,7 @@ function Plugin:onReaderReady()
         local buttons = {
             entry(tr("Next article"), function() self:open(following) end, following ~= nil),
             entry(tr("Back to the list"), function() self.ui:onHome() end),
-            entry(row.starred and tr("Remove from favorites") or tr("Add to favorites"), function()
-                if self:toggle(row.id, "starred") then
-                    Notification:notify(row.starred and tr("Added to favorites") or tr("Removed from favorites"))
-                end
-            end),
+            entry(row.starred and tr("Remove from favorites") or tr("Add to favorites"), function() self:star() end),
         }
         if http.secure(row.link) then
             local whole = self.ui.document.file:find("-full-", 1, true) ~= nil
@@ -666,6 +739,8 @@ function Plugin:addToMainMenu(menu_items)
             option("scroll", tr("Mark as read when turning the page")),
             option("images", tr("Download images when opening")),
             option("fulltext", tr("Open articles with the full text")),
+            {text=tr("Feed logo in the articles"), checked_func=function() return db.logo end,
+                callback=function() self:toggleLogo() end},
             {text=tr("Photographs in the list"), callback=function() self:choosePhotos() end},
             option("remember", tr("Save the session unencrypted")),
             {text=tr("Language"), callback=function() self:chooseLanguage() end},
@@ -686,7 +761,9 @@ function Plugin:addToMainMenu(menu_items)
         if reading then
             for key, text in pairs({read=tr("Read"), starred=tr("Favorite")}) do
                 table.insert(entries, 2, {text=text, checked_func=function() return reading[key] end,
-                    callback=function() self:toggle(reading.id, key) end})
+                    callback=function()
+                        if key == "starred" then self:star() else self:toggle(reading.id, key) end
+                    end})
             end
         end
         return entries

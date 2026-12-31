@@ -46,11 +46,12 @@ function M.sync(db, request, token, save, save_body, progress, forget)
     local function get(path, form)
         return assert(json.decode(api(path, form)))
     end
-    local feeds, folders = {}, {}
+    local feeds, folders, icons = {}, {}, {}
     for _, f in ipairs(assert(get("subscription/list?output=json").subscriptions)) do
         feeds[f.id] = f.title or f.id
         local category = type(f.categories) == "table" and f.categories[1]
         folders[f.id] = category and category.label or nil
+        icons[f.id] = type(f.iconUrl) == "string" and f.iconUrl or nil
     end
     local csrf
     for _, key in ipairs({"read", "starred"}) do
@@ -102,7 +103,7 @@ function M.sync(db, request, token, save, save_body, progress, forget)
     local unread = ids("reading-list", true)
     local starred = ids("starred")
     local recent = ids("reading-list", false, true)
-    db.feeds, db.folders = feeds, folders
+    db.feeds, db.folders, db.icons = feeds, folders, icons
     for id, row in pairs(db.items) do
         -- Old read stories leave the device, which keeps the index small.
         if not feeds[row.feed] or not (unread[id] or starred[id] or recent[id]) then
