@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "tag_name": "v1.1.0",
+      "name": "KO FreshRSS 1.1.0",
+      "prerelease": false,
+      "assets": [
+        {
+          "name": "kofreshrss.koplugin.zip",
+          "size": 28983,
+          "digest": "sha256:5e46be66908a91fd3f0abc0da923e13343aa501dfa9f5aad0a59d6e17c6d9e35",
+          "url": "https://github.com/xjrcode/ko-freshrss/releases/download/v1.1.0/kofreshrss.koplugin.zip"
+        }
+      ]
+    },
+    {
       "tag_name": "v1.0.0",
       "name": "KO FreshRSS 1.0.0",
       "prerelease": false,

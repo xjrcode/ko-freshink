@@ -7,5 +7,5 @@ return {
     fullname = "KO FreshRSS",
     description = descriptions[tostring(language):sub(1, 2)]
         or "Reads FreshRSS articles as EPUB and syncs read and favorite states.",
-    version = "1.0.0",
+    version = "1.1.0",
 }
