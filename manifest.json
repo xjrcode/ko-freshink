@@ -9,7 +9,7 @@
     {
       "id": "kofreshrss",
       "name": "KO FreshInk",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "description": "Read FreshRSS articles offline and sync read and favorite states.",
       "author": "xjrcode",
       "category": "utility",

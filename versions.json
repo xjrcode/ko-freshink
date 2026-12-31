@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "tag_name": "v1.2.0",
+      "name": "KO FreshInk 1.2.0",
+      "prerelease": false,
+      "assets": [
+        {
+          "name": "kofreshrss.koplugin.zip",
+          "size": 34405,
+          "digest": "sha256:d0d6d164c447335a09537b5d5363e973aa30c1dce51c5c6f625f3995a6b270b2",
+          "url": "https://github.com/xjrcode/ko-freshink/releases/download/v1.2.0/kofreshrss.koplugin.zip"
+        }
+      ]
+    },
+    {
       "tag_name": "v1.1.1",
       "name": "KO FreshInk 1.1.1",
       "prerelease": false,
