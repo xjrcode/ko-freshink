@@ -78,6 +78,7 @@ To open the list with a gesture, assign **General → KO FreshInk** in
 - Tap a story to read it, or hold it to change its state or get its full text.
 - Many feeds only send the first lines. **Full text**, below the article, fetches its
   page, keeps only the article and saves it for offline reading. **Feed text** goes back.
+  The option **Open articles with the full text** does it each time you open a story.
   It does not work on every site: some block it or need JavaScript or a subscription.
 - Tap the title to choose a feed or folder. The menu on the left has the options.
 - To go back to the same place in the list, tap the top left corner of any page,

@@ -64,6 +64,8 @@ local texts = {
     ["Mark all as read"] = {"Marca-ho tot com a llegit", "Marcar todo como leído"},
     ["Excerpt lines: %d"] = {"Línies d’extracte: %d", "Líneas de extracto: %d"},
     ["Mark as read when turning the page"] = {"Marca com a llegits en avançar", "Marcar como leídos al avanzar"},
+    ["Open articles with the full text"] = {
+        "Obre els articles amb el text complet", "Abrir los artículos con el texto completo"},
     ["Download images when opening"] = {"Descarrega imatges en obrir", "Descargar imágenes al abrir"},
     ["All"] = {"Tots", "Todos"},
     ["Unread"] = {"No llegits", "No leídos"},

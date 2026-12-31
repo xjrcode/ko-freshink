@@ -309,39 +309,64 @@ function Plugin:login()
     dialog:onShowKeyboard()
 end
 
--- With whole, shows the text of the page instead of the one in the feed. Without it, the one shown last time.
+-- Whether a tap shows the full text: the one shown last time or, for a new story, what the option says.
+local function prefersFull(row)
+    if row.full == nil then return db.fulltext and http.secure(row.link) ~= nil end
+    return row.full
+end
+
+local function fetchFull(row)
+    local page, final, charset = http.page(http.secure(row.link))
+    return full.extract(page, final, charset)
+end
+
+-- With whole, shows the text of the page instead of the one in the feed.
 function Plugin:open(row, whole)
-    if whole == nil then whole = row.full end
     local saved = cache(row.id) .. "-full.html"
+    local remember = whole ~= nil
+    if whole == nil then
+        whole = prefersFull(row)
+        if whole and row.full == nil and not lfs.attributes(saved) then
+            -- Nobody asked for this page, so without it the text of the feed opens and nothing is announced.
+            whole = false
+            if NetworkMgr:isConnected() then
+                run(tr("Getting the full text…"), function()
+                    local got, html = pcall(fetchFull, row)
+                    if not got then return end -- Try again the next time.
+                    whole = html ~= nil and #plain(html) > #plain(read(cache(row.id) .. ".html"))
+                    if whole then write(saved, html) end
+                    remember = true
+                end)
+            end
+        end
+    end
     if whole and not lfs.attributes(saved) then
-        local address = http.secure(row.link)
         if not NetworkMgr:isConnected() then
             return NetworkMgr:runWhenConnected(function() self:open(row, true) end)
         end
         if not run(tr("Getting the full text…"), function()
-            local page, final, charset = http.page(address)
-            local html = full.extract(page, final, charset)
+            local html = fetchFull(row)
             if not html then error(tr("No article was found in the page. The site may need JavaScript or a subscription."), 0) end
             write(saved, html)
         end) then return end
     end
     local ok, path = run(tr("Preparing the article…"), function()
         local base = cache(row.id) .. (whole and "-full" or "")
-        local photos, plain = base .. "-pictures.epub", base .. "-page.epub"
+        local photos, simple = base .. "-pictures.epub", base .. "-page.epub"
         if db.images and lfs.attributes(photos) then return photos end
         local fetch = db.images and NetworkMgr:isConnected() and http.request or nil
-        if not fetch and lfs.attributes(plain) then return plain end
+        if not fetch and lfs.attributes(simple) then return simple end
         local html = read(base .. ".html")
-        local target = fetch and photos or plain
+        local target = fetch and photos or simple
         local count = book.create(target, row, db.feeds[row.feed], html, fetch, whole)
         if fetch and count == 0 then
-            assert(os.rename(target, plain))
-            return plain
+            assert(os.rename(target, simple))
+            return simple
         end
         return target
     end)
     if not ok then return end
-    run(nil, function() row.full = whole or nil; sync.set(db, row.id, "read", true); save() end)
+    run(nil, function() if remember then row.full = whole end; sync.set(db, row.id, "read", true); save() end)
     if self.list then UIManager:close(self.list); self.list = nil end
     if self.ui.document then
         local old = self.article and self.ui.document.file
@@ -404,7 +429,8 @@ function Plugin:hold(row, list)
         end),
     }
     if http.secure(row.link) then
-        buttons[#buttons+1] = entry(row.full and tr("Feed text") or tr("Full text"), function() self:open(row, not row.full) end)
+        buttons[#buttons+1] = entry(prefersFull(row) and tr("Feed text") or tr("Full text"),
+            function() self:open(row, not prefersFull(row)) end)
     end
     dialog = ButtonDialog:new{title=headline(row), buttons=buttons}
     UIManager:show(dialog)
@@ -481,6 +507,7 @@ function Plugin:options(list)
         entry(tr("Photographs in the list"), function() self:choosePhotos(list) end),
         switch(tr("Mark as read when turning the page"), "scroll"),
         switch(tr("Download images when opening"), "images"),
+        switch(tr("Open articles with the full text"), "fulltext"),
         entry(tr("Language"), function() self:chooseLanguage(list) end),
     }}
     UIManager:show(dialog)
@@ -611,8 +638,9 @@ function Plugin:onReaderReady()
             end),
         }
         if http.secure(row.link) then
-            table.insert(buttons, 2, entry(row.full and tr("Feed text") or tr("Full text"),
-                function() self:open(row, not row.full) end))
+            local whole = self.ui.document.file:find("-full-", 1, true) ~= nil
+            table.insert(buttons, 2, entry(whole and tr("Feed text") or tr("Full text"),
+                function() self:open(row, not whole) end))
         end
         dialog = ButtonDialog:new{
             name="end_document", title=following and tr("Next: %s", headline(following)) or tr("This is the last article in the list."),
@@ -637,6 +665,7 @@ function Plugin:addToMainMenu(menu_items)
             {text=tr("Sync"), callback=function() self:download() end, separator=true},
             option("scroll", tr("Mark as read when turning the page")),
             option("images", tr("Download images when opening")),
+            option("fulltext", tr("Open articles with the full text")),
             {text=tr("Photographs in the list"), callback=function() self:choosePhotos() end},
             option("remember", tr("Save the session unencrypted")),
             {text=tr("Language"), callback=function() self:chooseLanguage() end},
